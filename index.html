@@ -241,6 +241,29 @@
       line-height: 1.5;
     }
 
+    /* ─── панель метрики ─── */
+
+    .proj-metric .proj-name {
+      font-variant-numeric: tabular-nums;
+      color: rgba(224,234,255,.9);
+    }
+    .meter {
+      margin-top: .75rem; height: 3px;
+      background: rgba(0,245,255,.1);
+      border-radius: 2px; overflow: hidden;
+    }
+    .meter span {
+      display: block; height: 100%; width: 0;
+      background: linear-gradient(90deg, var(--cyan), #00ff88);
+      box-shadow: 0 0 8px rgba(0,245,255,.6);
+      transition: width .8s ease;
+    }
+    .meter.warn span {
+      background: linear-gradient(90deg, #ffb300, #ff5252);
+      box-shadow: 0 0 8px rgba(255,140,0,.6);
+    }
+    .proj-metric.stale .proj-status { color: rgba(224,234,255,.35); }
+
     /* ─── socials ─── */
     .socials-label {
       font-size: .6rem; letter-spacing: .35em;
@@ -360,11 +383,6 @@
   </div>
 
   <div class="projects">
-    <div class="proj">
-      <div class="proj-status active">— LIVE —</div>
-      <div class="proj-name">logach.ru</div>
-      <div class="proj-desc">Главный портал</div>
-    </div>
     <a class="proj" href="https://sd.logach.ru" style="text-decoration:none;display:block;">
       <div class="proj-status active">— LIVE —</div>
       <div class="proj-name">System Design</div>
@@ -410,6 +428,12 @@
       <div class="proj-name">Spin Illusion</div>
       <div class="proj-desc">3D-облако точек, которое крутится в обе стороны</div>
     </a>
+    <div class="proj proj-metric" id="vpn-panel">
+      <div class="proj-status active" id="vpn-label">— VPN —</div>
+      <div class="proj-name" id="vpn-value">—</div>
+      <div class="proj-desc" id="vpn-sub">loading…</div>
+      <div class="meter"><span id="vpn-bar"></span></div>
+    </div>
   </div>
 
   <p class="socials-label">// Читать автора</p>
@@ -633,6 +657,63 @@ setInterval(() => {
   const val = (99.7 + Math.random() * .3).toFixed(2);
   el.textContent = `UPTIME  ${val}%`;
 }, 5000);
+
+/* ─── расход VPN-трафика; traffic.json кладёт atom раз в час ─── */
+(() => {
+  const panel = document.getElementById('vpn-panel');
+  if (!panel) return;
+  const valueEl = document.getElementById('vpn-value');
+  const subEl   = document.getElementById('vpn-sub');
+  const barEl   = document.getElementById('vpn-bar');
+  const labelEl = document.getElementById('vpn-label');
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun',
+                  'Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  // parseFloat сам убирает хвостовые нули: 1.00 → 1, 1.50 → 1.5
+  const round = (v, n) => parseFloat(v.toFixed(n));
+  const human = b =>
+    b >= 1e12 ? round(b / 1e12, 2) + ' TB' :
+    b >= 1e9  ? round(b / 1e9, 1)  + ' GB' :
+    b >= 1e6  ? Math.round(b / 1e6) + ' MB' :
+                Math.round(b / 1e3) + ' KB';
+
+  const offline = msg => {
+    labelEl.classList.remove('active');
+    panel.classList.add('stale');
+    labelEl.textContent = '— VPN —';
+    valueEl.textContent = '—';
+    subEl.textContent = msg;
+  };
+
+  const render = () => fetch('/traffic.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => {
+      // считаем сами: в traffic.json процент уже округлён и на малых
+      // значениях вырождается в 0.0
+      const pct = d.limit_bytes
+        ? Math.min(100, d.billable_bytes / d.limit_bytes * 100)
+        : 0;
+      const monthIdx = parseInt(String(d.month).split('-')[1], 10) - 1;
+      labelEl.textContent = `— VPN · ${MONTHS[monthIdx] ?? d.month} —`;
+      valueEl.textContent = human(d.billable_bytes);
+      const shown = pct === 0 ? '0' : pct < 0.1 ? '<0.1' : round(pct, 1);
+      subEl.textContent = `of ${human(d.limit_bytes)} · ${shown}%`;
+      // полоса нулевой ширины читается как поломка — оставляем засечку
+      barEl.style.width = (d.billable_bytes > 0 ? Math.max(pct, 2) : 0) + '%';
+      barEl.parentNode.classList.toggle('warn', pct >= 80);
+
+      // atom обновляет раз в час; если молчит дольше трёх — помечаем
+      const hours = (Date.now() - new Date(d.updated).getTime()) / 3.6e6;
+      if (hours > 3) {
+        panel.classList.add('stale');
+        subEl.textContent += ' · stale';
+      }
+    })
+    .catch(() => offline('no data'));
+
+  render();
+  setInterval(render, 10 * 60 * 1000);
+})();
 </script>
 </body>
 </html>
