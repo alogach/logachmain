@@ -429,7 +429,7 @@
       <div class="proj-desc">3D-облако точек, которое крутится в обе стороны</div>
     </a>
     <div class="proj proj-metric" id="vpn-panel">
-      <div class="proj-status active" id="vpn-label">— VPN —</div>
+      <div class="proj-status active" id="vpn-label">—</div>
       <div class="proj-name" id="vpn-value">—</div>
       <div class="proj-desc" id="vpn-sub">loading…</div>
       <div class="meter"><span id="vpn-bar"></span></div>
@@ -680,7 +680,7 @@ setInterval(() => {
   const offline = msg => {
     labelEl.classList.remove('active');
     panel.classList.add('stale');
-    labelEl.textContent = '— VPN —';
+    labelEl.textContent = `— ${MONTHS[new Date().getMonth()]} —`;
     valueEl.textContent = '—';
     subEl.textContent = msg;
   };
@@ -694,7 +694,7 @@ setInterval(() => {
         ? Math.min(100, d.billable_bytes / d.limit_bytes * 100)
         : 0;
       const monthIdx = parseInt(String(d.month).split('-')[1], 10) - 1;
-      labelEl.textContent = `— VPN · ${MONTHS[monthIdx] ?? d.month} —`;
+      labelEl.textContent = `— ${MONTHS[monthIdx] ?? d.month} —`;
       valueEl.textContent = human(d.billable_bytes);
       const shown = pct === 0 ? '0' : pct < 0.1 ? '<0.1' : round(pct, 1);
       subEl.textContent = `of ${human(d.limit_bytes)} · ${shown}%`;
