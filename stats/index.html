@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VPN-трафик — logach.ru</title>
-  <meta name="description" content="Расход трафика VPN-туннеля по дням: график, темп, прогноз и доступность." />
+  <title>Трафик — logach.ru</title>
+  <meta name="description" content="Расход трафика по дням: график, темп, прогноз и доступность." />
   <meta name="robots" content="noindex" />
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
@@ -208,7 +208,7 @@
 <div class="wrap">
   <a class="back" href="/">← logach.ru</a>
 
-  <h1>VPN-трафик</h1>
+  <h1>Трафик</h1>
   <p class="sub" id="sub">Расход туннеля телевизора по дням</p>
 
   <div class="chips">
@@ -699,7 +699,9 @@
     t0 = setTimeout(() => draw(last), 150);
   });
 
-  const load = () => fetch('/traffic.json', { cache: 'no-store' })
+  // полные данные лежат отдельно и закрыты паролем; публичный traffic.json
+  // содержит только то, что показывает плитка на главной
+  const load = () => fetch('traffic-full.json', { cache: 'no-store' })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(d => {
       const [yy, mm] = d.month.split('-').map(Number);
@@ -726,8 +728,11 @@
       last = d;
       draw(d);
     })
-    .catch(() => {
-      el('daily-host').innerHTML = '<p class="msg">не удалось загрузить данные</p>';
+    .catch(err => {
+      const denied = String(err.message) === '401' || String(err.message) === '403';
+      el('daily-host').innerHTML = denied
+        ? '<p class="msg">браузер не передал авторизацию к данным — обновите страницу</p>'
+        : '<p class="msg">не удалось загрузить данные</p>';
       el('chip-state-text').textContent = 'данные недоступны';
     });
 

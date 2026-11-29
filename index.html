@@ -434,11 +434,11 @@
       <div class="proj-name">Spin Illusion</div>
       <div class="proj-desc">3D-облако точек, которое крутится в обе стороны</div>
     </a>
-    <a class="proj proj-metric" id="vpn-panel" href="/vpn.html" style="text-decoration:none;display:block;">
-      <div class="proj-status active" id="vpn-label">—</div>
-      <div class="proj-name" id="vpn-value">—</div>
-      <div class="proj-desc" id="vpn-sub">loading…</div>
-      <div class="meter"><span id="vpn-bar"></span></div>
+    <a class="proj proj-metric" id="traffic-panel" href="/stats/" style="text-decoration:none;display:block;">
+      <div class="proj-status active" id="traffic-label">—</div>
+      <div class="proj-name" id="traffic-value">—</div>
+      <div class="proj-desc" id="traffic-sub">loading…</div>
+      <div class="meter"><span id="traffic-bar"></span></div>
     </a>
   </div>
 
@@ -664,14 +664,14 @@ setInterval(() => {
   el.textContent = `UPTIME  ${val}%`;
 }, 5000);
 
-/* ─── расход VPN-трафика; traffic.json кладёт atom раз в час ─── */
+/* ─── расход трафика; traffic.json кладёт atom раз в час ─── */
 (() => {
-  const panel = document.getElementById('vpn-panel');
+  const panel = document.getElementById('traffic-panel');
   if (!panel) return;
-  const valueEl = document.getElementById('vpn-value');
-  const subEl   = document.getElementById('vpn-sub');
-  const barEl   = document.getElementById('vpn-bar');
-  const labelEl = document.getElementById('vpn-label');
+  const valueEl = document.getElementById('traffic-value');
+  const subEl   = document.getElementById('traffic-sub');
+  const barEl   = document.getElementById('traffic-bar');
+  const labelEl = document.getElementById('traffic-label');
   const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun',
                   'Jul','Aug','Sep','Oct','Nov','Dec'];
 
