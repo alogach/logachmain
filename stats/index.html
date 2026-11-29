@@ -185,6 +185,36 @@
     tfoot td { color: var(--ink); border-bottom: none; border-top: 1px solid var(--rule); }
     [hidden] { display: none !important; }
 
+    /* ─── замок ─── */
+    .lock { max-width: 420px; }
+    .lock-label { font-size: .66rem; letter-spacing: .3em; text-transform: uppercase; color: rgba(0,245,255,.6); margin-bottom: 1rem; }
+    .lock-row { display: flex; gap: .6rem; flex-wrap: wrap; }
+    .lock input {
+      flex: 1 1 160px; min-width: 0;
+      font: inherit; font-size: 1rem; letter-spacing: .3em;
+      color: var(--ink); background: rgba(0,245,255,.04);
+      border: 1px solid var(--rule); border-radius: 2px;
+      padding: .6rem .8rem; outline: none;
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .lock input:focus { border-color: rgba(0,245,255,.45); box-shadow: 0 0 12px rgba(0,245,255,.12); }
+    .lock button {
+      font: inherit; font-size: .66rem; letter-spacing: .25em; text-transform: uppercase;
+      color: rgba(0,245,255,.75); background: rgba(0,245,255,.05);
+      border: 1px solid var(--rule); border-radius: 2px;
+      padding: .6rem 1.3rem; cursor: pointer; transition: all .25s;
+    }
+    .lock button:hover:not(:disabled) { color: var(--cyan); border-color: rgba(0,245,255,.4); }
+    .lock button:disabled { opacity: .45; cursor: default; }
+    .lock-err { font-size: .64rem; letter-spacing: .1em; color: var(--bad); margin-top: .8rem; min-height: 1em; }
+    .lock-hint { font-size: .62rem; letter-spacing: .08em; color: var(--ink-3); margin-top: .9rem; line-height: 1.7; }
+    .shake { animation: shake .3s; }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+
     .msg { font-size: .72rem; color: var(--ink-3); letter-spacing: .1em; padding: 2rem 0; text-align: center; }
     .foot { margin-top: 2.5rem; font-size: .6rem; letter-spacing: .25em; text-transform: uppercase; color: rgba(224,234,255,.2); text-align: center; }
 
@@ -209,6 +239,20 @@
   <a class="back" href="/">← logach.ru</a>
 
   <h1>Трафик</h1>
+
+  <div class="card lock" id="lock">
+    <div class="lock-label">Код доступа</div>
+    <form class="lock-row" id="lock-form">
+      <input id="lock-input" type="password" inputmode="numeric" autocomplete="off"
+             autocapitalize="off" spellcheck="false" aria-label="Код доступа" />
+      <button type="submit" id="lock-btn">Открыть</button>
+    </form>
+    <div class="lock-err" id="lock-err" role="alert"></div>
+    <p class="lock-hint">Код проверяется на сервере. Без него данные не отдаются —
+      в этой странице их нет.</p>
+  </div>
+
+  <div id="content" hidden>
   <p class="sub" id="sub">Расход туннеля телевизора по дням</p>
 
   <div class="chips">
@@ -252,6 +296,8 @@
       <button class="toggle" id="tbl-btn" aria-expanded="false" aria-controls="tbl-host">показать</button>
     </div>
     <div id="tbl-host" hidden></div>
+  </div>
+
   </div>
 
   <p class="foot">© 2026 logach.ru</p>
@@ -699,11 +745,19 @@
     t0 = setTimeout(() => draw(last), 150);
   });
 
-  // полные данные лежат отдельно и закрыты паролем; публичный traffic.json
-  // содержит только то, что показывает плитка на главной
-  const load = () => fetch('traffic-full.json', { cache: 'no-store' })
+  // Код нигде в странице не хранится и ни на что не сравнивается: он просто
+  // уходит заголовком, а решает сервер. Поэтому из консоли данные без кода
+  // не достать — их тут попросту нет, пока сервер не отдаст.
+  let code = null;
+  try { code = sessionStorage.getItem('stats-code'); } catch (e) { /* приватный режим */ }
+
+  const load = () => fetch('traffic-full.json', {
+      cache: 'no-store',
+      headers: code ? { 'X-Unlock-Code': code } : {},
+    })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(d => {
+      unlocked();
       const [yy, mm] = d.month.split('-').map(Number);
 
       el('sub').textContent = `Расход туннеля телевизора по дням · ${MONTHS_RU[mm - 1]} ${yy}`;
@@ -729,10 +783,10 @@
       draw(d);
     })
     .catch(err => {
-      const denied = String(err.message) === '401' || String(err.message) === '403';
-      el('daily-host').innerHTML = denied
-        ? '<p class="msg">браузер не передал авторизацию к данным — обновите страницу</p>'
-        : '<p class="msg">не удалось загрузить данные</p>';
+      const m = String(err.message);
+      if (m === '403' || m === '401') { relock('код не подошёл'); return; }
+      if (m === '429' || m === '503') { relock('слишком часто, подождите минуту'); return; }
+      el('daily-host').innerHTML = '<p class="msg">не удалось загрузить данные</p>';
       el('chip-state-text').textContent = 'данные недоступны';
     });
 
@@ -744,8 +798,45 @@
     el('tbl-btn').textContent = open ? 'скрыть' : 'показать';
   });
 
-  load();
-  setInterval(load, 10 * 60 * 1000);
+  /* ── замок ── */
+  const lock = el('lock'), form = el('lock-form'), input = el('lock-input');
+  const btn = el('lock-btn'), errEl = el('lock-err'), content = el('content');
+
+  const unlocked = () => {
+    lock.hidden = true;
+    content.hidden = false;
+    errEl.textContent = '';
+    btn.disabled = false;
+    try { if (code) sessionStorage.setItem('stats-code', code); } catch (e) { /* приватный режим */ }
+  };
+
+  const relock = msg => {
+    code = null;
+    try { sessionStorage.removeItem('stats-code'); } catch (e) { /* приватный режим */ }
+    content.hidden = true;
+    lock.hidden = false;
+    btn.disabled = false;
+    errEl.textContent = msg;
+    lock.classList.remove('shake');
+    void lock.offsetWidth;
+    lock.classList.add('shake');
+    input.value = '';
+    input.focus();
+  };
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const v = input.value.trim();
+    if (!v) return;
+    code = v;
+    btn.disabled = true;
+    errEl.textContent = '';
+    load();
+  });
+
+  // код мог остаться с прошлой вкладки — пробуем молча
+  if (code) load(); else input.focus();
+  setInterval(() => { if (code) load(); }, 10 * 60 * 1000);
 })();
 </script>
 </body>
