@@ -225,6 +225,7 @@
       to   { left: 100%; }
     }
     .proj:hover { background: rgba(0,245,255,.06); }
+    a.proj { cursor: pointer; }
     .proj-status {
       font-size: .6rem; letter-spacing: .3em;
       color: var(--cyan); opacity: .5;
@@ -433,12 +434,12 @@
       <div class="proj-name">Spin Illusion</div>
       <div class="proj-desc">3D-облако точек, которое крутится в обе стороны</div>
     </a>
-    <div class="proj proj-metric" id="vpn-panel">
+    <a class="proj proj-metric" id="vpn-panel" href="/vpn.html" style="text-decoration:none;display:block;">
       <div class="proj-status active" id="vpn-label">—</div>
       <div class="proj-name" id="vpn-value">—</div>
       <div class="proj-desc" id="vpn-sub">loading…</div>
       <div class="meter"><span id="vpn-bar"></span></div>
-    </div>
+    </a>
   </div>
 
   <p class="socials-label">// Читать автора</p>

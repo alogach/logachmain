@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VPN-трафик — logach.ru</title>
+  <meta name="description" content="Расход трафика VPN-туннеля по дням: график, темп, прогноз и доступность." />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --cyan: #00f5ff;
+      --purple: #7b2fff;
+      --dark: #020510;
+      --ink: #e0eaff;
+      --ink-2: rgba(224,234,255,.55);
+      --ink-3: rgba(224,234,255,.32);
+      --rule: rgba(0,245,255,.12);
+      --good: #00ff88;
+      --bad: #ff5252;
+      --warn: #ffb300;
+    }
+
+    html, body {
+      width: 100%; min-height: 100%;
+      background: var(--dark);
+      color: var(--ink);
+      font-family: 'Courier New', monospace;
+      overflow-x: hidden;
+    }
+
+    #bg { position: fixed; inset: 0; z-index: 0; }
+    .grid {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(0,245,255,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,245,255,.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+      animation: gridMove 20s linear infinite;
+    }
+    @keyframes gridMove { from { background-position: 0 0; } to { background-position: 0 60px; } }
+    .scanlines {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none;
+      background: repeating-linear-gradient(to bottom,
+        transparent 0px, transparent 2px, rgba(0,0,0,.15) 2px, rgba(0,0,0,.15) 4px);
+    }
+
+    .wrap {
+      position: relative; z-index: 10;
+      max-width: 940px; margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+    }
+
+    /* ─── шапка ─── */
+    .back {
+      display: inline-block; text-decoration: none;
+      font-size: .66rem; letter-spacing: .28em; text-transform: uppercase;
+      color: rgba(0,245,255,.55); margin-bottom: 2rem;
+      transition: color .25s;
+    }
+    .back:hover { color: var(--cyan); }
+
+    h1 {
+      font-size: clamp(1.6rem, 5vw, 2.6rem);
+      font-weight: 900; letter-spacing: .14em; text-transform: uppercase;
+      color: #fff; text-shadow: 0 0 20px rgba(0,245,255,.45);
+      margin-bottom: .6rem;
+    }
+    .sub {
+      font-size: .7rem; letter-spacing: .2em; text-transform: uppercase;
+      color: var(--ink-3); margin-bottom: 1.6rem; line-height: 1.8;
+    }
+
+    .chips { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: 2.6rem; }
+    .chip {
+      display: inline-flex; align-items: center; gap: .5rem;
+      border: 1px solid var(--rule); border-radius: 2px;
+      padding: .45rem .9rem; font-size: .64rem;
+      letter-spacing: .18em; text-transform: uppercase;
+      color: rgba(0,245,255,.7); background: rgba(0,245,255,.03);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+    .chip.up   { color: var(--good); border-color: rgba(0,255,136,.3); }
+    .chip.up   .dot { background: var(--good); box-shadow: 0 0 8px rgba(0,255,136,.8); }
+    .chip.down { color: var(--bad);  border-color: rgba(255,82,82,.35); }
+    .chip.down .dot { background: var(--bad);  box-shadow: 0 0 8px rgba(255,82,82,.8); }
+
+    /* ─── карточка ─── */
+    .card {
+      border: 1px solid rgba(0,245,255,.08);
+      background: rgba(0,245,255,.022);
+      padding: 1.6rem 1.4rem;
+      margin-bottom: 1.1rem;
+    }
+    .card-head {
+      display: flex; justify-content: space-between; align-items: baseline;
+      gap: 1rem; flex-wrap: wrap; margin-bottom: 1.4rem;
+    }
+    .card-title {
+      font-size: .66rem; letter-spacing: .3em; text-transform: uppercase;
+      color: rgba(0,245,255,.6);
+    }
+    .card-note { font-size: .64rem; letter-spacing: .08em; color: var(--ink-3); }
+
+    /* ─── геройское число ─── */
+    .hero-row { display: flex; align-items: flex-end; gap: 1.6rem; flex-wrap: wrap; }
+    .hero {
+      font-size: clamp(2.6rem, 9vw, 4rem);
+      font-weight: 900; letter-spacing: .02em; color: #fff;
+      text-shadow: 0 0 24px rgba(0,245,255,.3); line-height: 1;
+    }
+    .hero-side { font-size: .72rem; letter-spacing: .14em; color: var(--ink-2); padding-bottom: .4rem; }
+    .meter { margin-top: 1.2rem; height: 3px; background: rgba(0,245,255,.1); border-radius: 2px; overflow: hidden; }
+    .meter span {
+      display: block; height: 100%; width: 0;
+      background: linear-gradient(90deg, var(--cyan), var(--good));
+      box-shadow: 0 0 8px rgba(0,245,255,.6);
+      transition: width 1s ease;
+    }
+    .meter.warn span { background: linear-gradient(90deg, var(--warn), var(--bad)); box-shadow: 0 0 8px rgba(255,140,0,.6); }
+
+    /* ─── графики ─── */
+    svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+    .axis-text { font: 10px 'Courier New', monospace; fill: var(--ink-3); letter-spacing: .08em; }
+    .axis-text.num { font-variant-numeric: tabular-nums; }
+    .peak-text  { font: 10px 'Courier New', monospace; fill: var(--ink-2); letter-spacing: .1em; }
+    .gridline { stroke: rgba(0,245,255,.09); stroke-width: 1; }
+    .bar { fill: var(--cyan); opacity: .78; transition: opacity .2s; }
+    .bar.hot { opacity: 1; }
+    .zero-stub { fill: rgba(224,234,255,.18); }
+    .hit { fill: transparent; cursor: pointer; }
+    .hit:focus-visible { outline: 1px solid var(--cyan); outline-offset: -1px; }
+    .nodata-band { fill: rgba(224,234,255,.028); }
+    .fail-tick { fill: var(--bad); }
+    .cum-line { fill: none; stroke: var(--cyan); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .cum-fill { fill: var(--cyan); opacity: .1; }
+    .cum-dot  { fill: var(--cyan); stroke: var(--dark); stroke-width: 2; }
+
+    .tip {
+      position: fixed; z-index: 50; pointer-events: none; opacity: 0;
+      transition: opacity .12s;
+      border: 1px solid rgba(0,245,255,.3);
+      background: rgba(2,5,16,.96);
+      padding: .55rem .7rem; min-width: 150px; max-width: 280px;
+      box-shadow: 0 0 20px rgba(0,0,0,.6);
+    }
+    .tip.on { opacity: 1; }
+    .tip-d { font-size: .6rem; letter-spacing: .2em; text-transform: uppercase; color: var(--ink-3); margin-bottom: .3rem; }
+    .tip-v { font-size: 1rem; color: #fff; letter-spacing: .04em; }
+    .tip-r { font-size: .62rem; color: var(--ink-2); letter-spacing: .06em; margin-top: .35rem; display: flex; flex-direction: column; gap: .22rem; }
+    .key { display: inline-block; width: 10px; height: 2px; background: var(--cyan); flex: none; }
+
+    /* ─── статистика ─── */
+    .stats {
+      display: grid; gap: 1px;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      background: rgba(0,245,255,.08);
+      border: 1px solid rgba(0,245,255,.08);
+    }
+    .stat-cell { background: var(--dark); padding: 1.1rem 1.1rem 1.2rem; }
+    .stat-label { font-size: .58rem; letter-spacing: .22em; text-transform: uppercase; color: rgba(0,245,255,.5); margin-bottom: .55rem; }
+    .stat-value { font-size: 1.22rem; color: var(--ink); letter-spacing: .03em; }
+    .stat-value.good { color: var(--good); }
+    .stat-value.bad  { color: var(--bad); }
+    .stat-sub { font-size: .62rem; color: var(--ink-3); margin-top: .35rem; letter-spacing: .06em; line-height: 1.6; }
+
+    /* ─── таблица ─── */
+    .toggle {
+      font: inherit; font-size: .62rem; letter-spacing: .2em; text-transform: uppercase;
+      color: rgba(0,245,255,.6); background: transparent;
+      border: 1px solid var(--rule); border-radius: 2px;
+      padding: .4rem .8rem; cursor: pointer; transition: all .25s;
+    }
+    .toggle:hover { color: var(--cyan); border-color: rgba(0,245,255,.35); }
+    table { width: 100%; border-collapse: collapse; font-size: .68rem; }
+    caption { text-align: left; font-size: .62rem; letter-spacing: .14em; color: var(--ink-3); padding-bottom: .8rem; }
+    th, td { padding: .45rem .5rem; text-align: right; border-bottom: 1px solid rgba(0,245,255,.06); font-variant-numeric: tabular-nums; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: rgba(0,245,255,.55); font-weight: normal; letter-spacing: .14em; text-transform: uppercase; font-size: .58rem; }
+    td { color: var(--ink-2); }
+    tfoot td { color: var(--ink); border-bottom: none; border-top: 1px solid var(--rule); }
+    [hidden] { display: none !important; }
+
+    .msg { font-size: .72rem; color: var(--ink-3); letter-spacing: .1em; padding: 2rem 0; text-align: center; }
+    .foot { margin-top: 2.5rem; font-size: .6rem; letter-spacing: .25em; text-transform: uppercase; color: rgba(224,234,255,.2); text-align: center; }
+
+    @media (max-width: 760px) {
+      .wrap { padding: 2rem 1rem 3rem; }
+      .card { padding: 1.2rem 1rem; }
+      .hero-row { gap: .9rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .grid { animation: none; }
+      .meter span, .bar { transition: none; }
+    }
+  </style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="grid"></div>
+<div class="scanlines"></div>
+
+<div class="wrap">
+  <a class="back" href="/">← logach.ru</a>
+
+  <h1>VPN-трафик</h1>
+  <p class="sub" id="sub">Расход туннеля телевизора по дням</p>
+
+  <div class="chips">
+    <span class="chip" id="chip-state"><span class="dot"></span><span id="chip-state-text">проверяю…</span></span>
+    <span class="chip" id="chip-updated">обновлено —</span>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">Израсходовано в этом месяце</span>
+      <span class="card-note" id="hero-note"></span>
+    </div>
+    <div class="hero-row">
+      <div class="hero" id="hero">—</div>
+      <div class="hero-side" id="hero-side"></div>
+    </div>
+    <div class="meter"><span id="hero-bar"></span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">Расход по дням</span>
+      <span class="card-note" id="daily-note"></span>
+    </div>
+    <div id="daily-host"><p class="msg">загружаю…</p></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">Накопительно с начала месяца</span>
+      <span class="card-note" id="cum-note"></span>
+    </div>
+    <div id="cum-host"></div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="card" style="margin-top:1.1rem">
+    <div class="card-head">
+      <span class="card-title">Те же данные таблицей</span>
+      <button class="toggle" id="tbl-btn" aria-expanded="false" aria-controls="tbl-host">показать</button>
+    </div>
+    <div id="tbl-host" hidden></div>
+  </div>
+
+  <p class="foot">© 2026 logach.ru</p>
+</div>
+
+<div class="tip" id="tip" role="status" aria-live="polite">
+  <div class="tip-d" id="tip-d"></div>
+  <div class="tip-v" id="tip-v"></div>
+  <div class="tip-r" id="tip-r"></div>
+</div>
+
+<script>
+/* ─── фоновые частицы, та же логика что на главной, только спокойнее ─── */
+(() => {
+  const canvas = document.getElementById('bg');
+  const ctx = canvas.getContext('2d');
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W, H;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const resize = () => { W = canvas.width = innerWidth; H = canvas.height = innerHeight; };
+  addEventListener('resize', resize); resize();
+
+  const parts = Array.from({ length: 55 }, () => ({
+    x: rand(0, W), y: rand(0, H), vx: rand(-.2, .2), vy: rand(-.2, .2),
+    r: rand(1, 2.2), a: rand(.12, .4),
+    c: Math.random() > .5 ? '0,245,255' : '123,47,255',
+  }));
+
+  const frame = () => {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts) {
+      if (!calm) {
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0 || p.x > W || p.y < 0 || p.y > H) { p.x = rand(0, W); p.y = rand(0, H); }
+      }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${p.c},${p.a})`;
+      ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  };
+  frame();
+})();
+
+/* ─── страница статистики ─── */
+(() => {
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const MONTHS_RU = ['январь','февраль','март','апрель','май','июнь',
+                     'июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+  // родительный падеж — для конструкций вида «18 ноября»
+  const MONTHS_GEN = ['января','февраля','марта','апреля','мая','июня',
+                      'июля','августа','сентября','октября','ноября','декабря'];
+
+  const el = id => document.getElementById(id);
+  const round = (v, n) => parseFloat(v.toFixed(n));
+  const human = b => {
+    if (b === 0) return '0';
+    if (b >= 1e12) return round(b / 1e12, 2) + ' TB';
+    if (b >= 1e9)  return round(b / 1e9, b >= 1e10 ? 1 : 2) + ' GB';
+    if (b >= 1e6)  return round(b / 1e6, 1) + ' MB';
+    if (b >= 1e3)  return Math.round(b / 1e3) + ' KB';
+    return b + ' B';
+  };
+  const dayNum = iso => parseInt(iso.slice(8, 10), 10);
+  const plural = (n, one, few, many) => {
+    const a = Math.abs(n) % 100, b = a % 10;
+    if (a > 10 && a < 20) return many;
+    if (b > 1 && b < 5) return few;
+    if (b === 1) return one;
+    return many;
+  };
+
+  const svg = (name, attrs = {}) => {
+    const n = document.createElementNS(SVGNS, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+
+  // столбик со скруглённой шапкой и прямым основанием
+  const barPath = (x, y, w, h) => {
+    const r = Math.min(4, w / 2, h);
+    return `M${x},${y + h} L${x},${y + r} Q${x},${y} ${x + r},${y} ` +
+           `L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h} Z`;
+  };
+
+  // «круглый» максимум оси: 1, 2 или 5 на нужном порядке
+  const niceMax = v => {
+    if (v <= 0) return 1;
+    const p = Math.pow(10, Math.floor(Math.log10(v)));
+    const n = v / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  };
+  // 5 делений там, где максимум «пятёрочный» (0..5 → по 1), иначе 4
+  const tickCount = top => {
+    const lead = top / Math.pow(10, Math.floor(Math.log10(top)));
+    return lead === 5 ? 5 : 4;
+  };
+
+  /* ── подсказка ── */
+  const tip = el('tip');
+  const showTip = (evt, date, value, rows) => {
+    el('tip-d').textContent = date;
+    el('tip-v').textContent = value;
+    const host = el('tip-r');
+    host.textContent = '';
+    for (const r of rows) {
+      const line = document.createElement('div');
+      line.style.cssText = 'display:flex;align-items:center;gap:.4rem';
+      const k = document.createElement('span');
+      k.className = 'key';
+      line.append(k, document.createTextNode(r));
+      host.appendChild(line);
+    }
+    tip.classList.add('on');
+    moveTip(evt);
+  };
+  const moveTip = evt => {
+    const r = tip.getBoundingClientRect();
+    let x, y;
+    if (evt && evt.clientX !== undefined && evt.clientX !== 0) { x = evt.clientX + 14; y = evt.clientY - r.height - 12; }
+    else {
+      const b = evt.target.getBoundingClientRect();
+      x = b.left + b.width / 2 - r.width / 2; y = b.top - r.height - 10;
+    }
+    tip.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
+    tip.style.top = Math.max(8, y) + 'px';
+  };
+  const hideTip = () => tip.classList.remove('on');
+
+  /* ── график расхода по дням ── */
+  const renderDaily = (days, monthStr, untracked) => {
+    const host = el('daily-host');
+    host.textContent = '';
+
+    const [yy, mm] = monthStr.split('-').map(Number);
+    const inMonth = new Date(yy, mm, 0).getDate();
+    const byDay = new Map(days.map(d => [dayNum(d.d), d]));
+    const firstTracked = days.length ? dayNum(days[0].d) : null;
+    const today = new Date();
+    const curDay = (today.getFullYear() === yy && today.getMonth() + 1 === mm)
+      ? today.getDate() : inMonth;
+
+    const W = Math.max(320, Math.round(host.clientWidth)), H = 300;
+    const L = W < 520 ? 44 : 54, R = 10, T = 22, B = 34;
+    const pw = W - L - R, ph = H - T - B;
+    const s = svg('svg', {
+      class: 'chart', viewBox: `0 0 ${W} ${H}`,
+      role: 'img', 'aria-label': 'Расход трафика по дням месяца',
+    });
+
+    const maxVal = Math.max(...days.map(d => d.down), 0);
+    const top = niceMax(maxVal || 1);
+    const yOf = v => T + ph - (v / top) * ph;
+    const band = pw / inMonth;
+    const bw = Math.min(24, Math.max(3, band - 4));
+
+    // сетка и подписи оси значений
+    const nt = tickCount(top);
+    for (let i = 0; i <= nt; i++) {
+      const v = top * i / nt, y = yOf(v);
+      s.appendChild(svg('line', { class: 'gridline', x1: L, y1: y, x2: W - R, y2: y }));
+      const t = svg('text', { class: 'axis-text num', x: L - 8, y: y + 3, 'text-anchor': 'end' });
+      t.textContent = i === 0 ? '0' : human(v);
+      s.appendChild(t);
+    }
+
+    // участок месяца без посуточных данных
+    if (firstTracked && firstTracked > 1) {
+      s.appendChild(svg('rect', {
+        class: 'nodata-band', x: L, y: T, width: band * (firstTracked - 1), height: ph,
+      }));
+      if (band * (firstTracked - 1) > 110) {
+        const t = svg('text', { class: 'axis-text', x: L + 8, y: T + 14 });
+        t.textContent = 'нет посуточных данных';
+        s.appendChild(t);
+      }
+    }
+
+    const peakDay = days.reduce((a, b) => (b.down > (a ? a.down : -1) ? b : a), null);
+
+    for (let d = 1; d <= inMonth; d++) {
+      const x = L + band * (d - 1) + (band - bw) / 2;
+      const rec = byDay.get(d);
+
+      const step = Math.max(1, Math.ceil(inMonth / Math.max(4, Math.floor(pw / 34))));
+      if (d <= curDay && d % step === 0) {
+        const t = svg('text', { class: 'axis-text num', x: L + band * (d - .5), y: H - B + 16, 'text-anchor': 'middle' });
+        t.textContent = d;
+        s.appendChild(t);
+      }
+
+      if (!rec) continue;
+
+      let p = null;
+      if (rec.down > 0) {
+        const h = Math.max(2, (rec.down / top) * ph);
+        const y = T + ph - h;
+        p = svg('path', { class: 'bar', d: barPath(x, y, bw, h) });
+        if (peakDay && rec.d === peakDay.d && days.length > 2) {
+          const t = svg('text', { class: 'peak-text', x: L + band * (d - .5), y: y - 7, 'text-anchor': 'middle' });
+          t.textContent = 'пик · ' + human(rec.down);
+          s.appendChild(t);
+        }
+        s.appendChild(p);
+      } else {
+        s.appendChild(svg('rect', { class: 'zero-stub', x: x, y: T + ph - 1, width: bw, height: 1 }));
+      }
+
+      // сутки, в которых проверка туннеля падала
+      if (rec.checks > rec.ok) {
+        s.appendChild(svg('rect', { class: 'fail-tick', x: L + band * (d - .5) - 2, y: T + ph + 6, width: 4, height: 4 }));
+      }
+
+      // цель наведения шире столбика
+      const hit = svg('rect', {
+        x: L + band * (d - 1), y: T, width: Math.max(band, 24), height: ph + 14,
+        class: 'hit', tabindex: '0', role: 'button',
+      });
+      const failed = rec.checks - rec.ok;
+      const label = `${d} ${MONTHS_GEN[mm - 1]}`;
+      const rows = [`отдано телевизором ${human(rec.up)}`];
+      if (rec.checks) {
+        rows.push(failed
+          ? `сбоев туннеля: ${failed} из ${rec.checks} проверок`
+          : `туннель: без сбоев (${rec.checks} ${plural(rec.checks, 'проверка', 'проверки', 'проверок')})`);
+      }
+      hit.setAttribute('aria-label', `${label}: принято ${human(rec.down)}`);
+      const mark = rec.down > 0 ? p : null;
+      const on = e => {
+        showTip(e, label, 'принято ' + human(rec.down), rows);
+        if (mark) mark.classList.add('hot');
+      };
+      const off = () => { hideTip(); if (mark) mark.classList.remove('hot'); };
+      hit.addEventListener('pointerenter', on);
+      hit.addEventListener('pointermove', moveTip);
+      hit.addEventListener('pointerleave', off);
+      hit.addEventListener('focus', on);
+      hit.addEventListener('blur', off);
+      s.appendChild(hit);
+    }
+
+    host.appendChild(s);
+
+    const bits = [];
+    if (firstTracked) bits.push(`история ведётся с ${firstTracked} ${MONTHS_GEN[mm - 1]}`);
+    if (untracked > 0) bits.push(`до неё за месяц натекло ${human(untracked)} без разбивки по дням`);
+    el('daily-note').textContent = bits.join(' · ');
+  };
+
+  /* ── накопительный график ── */
+  const renderCum = (days, untracked, limit) => {
+    const host = el('cum-host');
+    host.textContent = '';
+    if (!days.length) { host.innerHTML = '<p class="msg">данных пока нет</p>'; return; }
+
+    const W = Math.max(320, Math.round(host.clientWidth)), H = W < 520 ? 160 : 200;
+    const L = W < 520 ? 44 : 54, R = 10, T = 18, B = 28;
+    const pw = W - L - R, ph = H - T - B;
+    const s = svg('svg', {
+      class: 'chart', viewBox: `0 0 ${W} ${H}`,
+      role: 'img', 'aria-label': 'Накопленный расход с начала месяца',
+    });
+
+    let acc = untracked;
+    const pts = days.map((d, i) => { acc += d.down; return { x: i, y: acc, d }; });
+    const top = niceMax(acc);
+    const n = pts.length;
+    const xOf = i => n === 1 ? L + pw / 2 : L + (i / (n - 1)) * pw;
+    const yOf = v => T + ph - (v / top) * ph;
+
+    const nt = tickCount(top);
+    for (let i = 0; i <= nt; i++) {
+      const v = top * i / nt, y = yOf(v);
+      s.appendChild(svg('line', { class: 'gridline', x1: L, y1: y, x2: W - R, y2: y }));
+      const t = svg('text', { class: 'axis-text num', x: L - 8, y: y + 3, 'text-anchor': 'end' });
+      t.textContent = i === 0 ? '0' : human(v);
+      s.appendChild(t);
+    }
+
+    if (n > 1) {
+      const line = pts.map((p, i) => `${i ? 'L' : 'M'}${xOf(i)},${yOf(p.y)}`).join(' ');
+      s.appendChild(svg('path', { class: 'cum-fill', d: `${line} L${xOf(n - 1)},${T + ph} L${xOf(0)},${T + ph} Z` }));
+      s.appendChild(svg('path', { class: 'cum-line', d: line }));
+    }
+    s.appendChild(svg('circle', { class: 'cum-dot', cx: xOf(n - 1), cy: yOf(pts[n - 1].y), r: 4 }));
+
+    const lbl = svg('text', { class: 'peak-text', x: xOf(n - 1) - 8, y: yOf(pts[n - 1].y) - 10, 'text-anchor': 'end' });
+    lbl.textContent = human(pts[n - 1].y);
+    s.appendChild(lbl);
+
+    const every = Math.max(1, Math.ceil(n / Math.max(3, Math.floor(pw / 38))));
+    for (let i = 0; i < n; i++) {
+      if (i % every && i !== n - 1) continue;
+      const t = svg('text', { class: 'axis-text num', x: xOf(i), y: H - B + 16, 'text-anchor': 'middle' });
+      t.textContent = dayNum(pts[i].d.d);
+      s.appendChild(t);
+    }
+
+    host.appendChild(s);
+    el('cum-note').textContent =
+      `${round(acc / limit * 100, 2)}% лимита · начальная точка — ${human(untracked)}, накопленные до посуточного учёта`;
+  };
+
+  /* ── плитки со статистикой ── */
+  const renderStats = (d, days) => {
+    const host = el('stats');
+    host.textContent = '';
+    const [yy, mm] = d.month.split('-').map(Number);
+    const inMonth = new Date(yy, mm, 0).getDate();
+    const today = new Date();
+    const curDay = (today.getFullYear() === yy && today.getMonth() + 1 === mm) ? today.getDate() : inMonth;
+    const left = inMonth - curDay;
+
+    // сегодняшние сутки неполные, поэтому темп считаем по завершённым
+    const full = days.filter(x => dayNum(x.d) < curDay);
+    const avg = full.length ? full.reduce((a, b) => a + b.down, 0) / full.length : null;
+    const peak = days.reduce((a, b) => (b.down > (a ? a.down : -1) ? b : a), null);
+    const checks = days.reduce((a, b) => a + (b.checks || 0), 0);
+    const okc = days.reduce((a, b) => a + (b.ok || 0), 0);
+    const up = d.up_bytes || 0;
+
+    const cells = [];
+    const add = (label, value, sub, cls) => cells.push({ label, value, sub, cls });
+
+    add('Средний расход в сутки',
+        avg === null ? '—' : human(avg),
+        avg === null ? 'соберётся, когда пройдут первые полные сутки'
+                     : `по ${full.length} ${plural(full.length, 'полному дню', 'полным дням', 'полным дням')}, сегодняшние неполные не в счёт`);
+
+    add('Самые тяжёлые сутки',
+        peak && peak.down > 0 ? human(peak.down) : '—',
+        peak && peak.down > 0 ? `${dayNum(peak.d)} ${MONTHS_GEN[mm - 1]}` : 'пока не из чего выбирать');
+
+    if (avg === null) {
+      add('Прогноз на конец месяца', '—', 'нужны хотя бы одни полные сутки');
+    } else {
+      const forecast = d.billable_bytes + avg * left;
+      add('Прогноз на конец месяца', human(forecast),
+          `${round(forecast / d.limit_bytes * 100, 2)}% лимита при текущем темпе`);
+    }
+
+    if (avg === null || avg === 0) {
+      add('Запас лимита', '—', 'посчитается вместе с темпом');
+    } else {
+      const daysLeft = (d.limit_bytes - d.billable_bytes) / avg;
+      add('Запас лимита',
+          daysLeft > 365 ? '> года' : Math.round(daysLeft) + ' ' + plural(Math.round(daysLeft), 'день', 'дня', 'дней'),
+          'столько продержится остаток лимита при текущем темпе');
+    }
+
+    const pctOk = checks ? round(okc / checks * 100, 1) : null;
+    add('Доступность туннеля',
+        pctOk === null ? '—' : pctOk + '%',
+        checks ? `успешных проверок: ${okc} из ${checks}` : 'проверок ещё не было',
+        pctOk === null ? '' : pctOk >= 99 ? 'good' : 'bad');
+
+    add('Отдано телевизором', human(up),
+        `${d.billable_bytes ? round(up / d.billable_bytes * 100, 1) : 0}% от принятого; в лимит DigitalOcean не идёт`);
+
+    if (full.length) {
+      const sorted = full.map(x => x.down).sort((a, b) => a - b);
+      const mid = sorted.length % 2
+        ? sorted[(sorted.length - 1) / 2]
+        : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+      add('Медианные сутки', human(mid), 'половина дней легче, половина тяжелее — в отличие от среднего, не тянется за пиком');
+    } else {
+      add('Медианные сутки', '—', 'нужны завершённые сутки');
+    }
+
+    add('Осталось дней в месяце', String(left),
+        `посуточная история: ${days.length} ${plural(days.length, 'день', 'дня', 'дней')}`);
+
+    for (const c of cells) {
+      const cell = document.createElement('div');
+      cell.className = 'stat-cell';
+      const l = document.createElement('div'); l.className = 'stat-label'; l.textContent = c.label;
+      const v = document.createElement('div'); v.className = 'stat-value' + (c.cls ? ' ' + c.cls : ''); v.textContent = c.value;
+      const s2 = document.createElement('div'); s2.className = 'stat-sub'; s2.textContent = c.sub;
+      cell.append(l, v, s2);
+      host.appendChild(cell);
+    }
+  };
+
+  /* ── таблица ── */
+  const renderTable = (days, d) => {
+    const host = el('tbl-host');
+    host.textContent = '';
+    if (!days.length) { host.innerHTML = '<p class="msg">данных пока нет</p>'; return; }
+    const [, mm] = d.month.split('-').map(Number);
+
+    const t = document.createElement('table');
+    const cap = document.createElement('caption');
+    cap.textContent = 'Расход по дням, ' + MONTHS_RU[mm - 1];
+    t.appendChild(cap);
+
+    const head = document.createElement('thead');
+    const hr = document.createElement('tr');
+    for (const h of ['День', 'Принято', 'Отдано', 'Проверок', 'Сбоев']) {
+      const th = document.createElement('th'); th.scope = 'col'; th.textContent = h; hr.appendChild(th);
+    }
+    head.appendChild(hr); t.appendChild(head);
+
+    const body = document.createElement('tbody');
+    for (const r of days) {
+      const tr = document.createElement('tr');
+      const cells = [`${dayNum(r.d)} ${MONTHS_GEN[mm - 1]}`, human(r.down), human(r.up),
+                     String(r.checks || 0), String((r.checks || 0) - (r.ok || 0))];
+      for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }
+      body.appendChild(tr);
+    }
+    t.appendChild(body);
+
+    const foot = document.createElement('tfoot');
+    const fr = document.createElement('tr');
+    const sum = days.reduce((a, b) => a + b.down, 0);
+    const sumUp = days.reduce((a, b) => a + b.up, 0);
+    for (const c of ['Итого за дни', human(sum), human(sumUp), '', '']) {
+      const td = document.createElement('td'); td.textContent = c; fr.appendChild(td);
+    }
+    foot.appendChild(fr); t.appendChild(foot);
+    host.appendChild(t);
+  };
+
+  /* ── сборка ── */
+  let last = null;
+
+  const draw = d => {
+    const days = Array.isArray(d.days) ? d.days : [];
+    if (!days.length) {
+      el('daily-host').innerHTML = '<p class="msg">посуточных данных пока нет — первая точка появится в течение часа</p>';
+      el('cum-host').textContent = '';
+    } else {
+      renderDaily(days, d.month, d.untracked_bytes || 0);
+      renderCum(days, d.untracked_bytes || 0, d.limit_bytes);
+    }
+    renderStats(d, days);
+    renderTable(days, d);
+  };
+
+  let t0 = null;
+  addEventListener('resize', () => {
+    if (!last) return;
+    clearTimeout(t0);
+    t0 = setTimeout(() => draw(last), 150);
+  });
+
+  const load = () => fetch('/traffic.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => {
+      const [yy, mm] = d.month.split('-').map(Number);
+
+      el('sub').textContent = `Расход туннеля телевизора по дням · ${MONTHS_RU[mm - 1]} ${yy}`;
+
+      const chip = el('chip-state');
+      chip.classList.remove('up', 'down');
+      if (d.tunnel_ok === true)  { chip.classList.add('up');   el('chip-state-text').textContent = 'туннель работает'; }
+      else if (d.tunnel_ok === false) { chip.classList.add('down'); el('chip-state-text').textContent = 'туннель не работает'; }
+      else { el('chip-state-text').textContent = 'состояние неизвестно'; }
+
+      const upd = new Date(d.updated);
+      el('chip-updated').textContent = 'обновлено ' +
+        upd.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+      const pct = d.limit_bytes ? Math.min(100, d.billable_bytes / d.limit_bytes * 100) : 0;
+      el('hero').textContent = human(d.billable_bytes);
+      el('hero-side').textContent = `из ${human(d.limit_bytes)} · ${pct === 0 ? '0' : pct < 0.01 ? '<0.01' : round(pct, 2)}%`;
+      el('hero-note').textContent = 'считается принятое из туннеля — именно оно идёт в лимит DigitalOcean';
+      el('hero-bar').style.width = (d.billable_bytes > 0 ? Math.max(pct, 1) : 0) + '%';
+      el('hero-bar').parentNode.classList.toggle('warn', pct >= 80);
+
+      last = d;
+      draw(d);
+    })
+    .catch(() => {
+      el('daily-host').innerHTML = '<p class="msg">не удалось загрузить данные</p>';
+      el('chip-state-text').textContent = 'данные недоступны';
+    });
+
+  el('tbl-btn').addEventListener('click', () => {
+    const host = el('tbl-host');
+    const open = host.hasAttribute('hidden');
+    host.toggleAttribute('hidden', !open);
+    el('tbl-btn').setAttribute('aria-expanded', String(open));
+    el('tbl-btn').textContent = open ? 'скрыть' : 'показать';
+  });
+
+  load();
+  setInterval(load, 10 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
